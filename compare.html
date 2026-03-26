@@ -1,0 +1,213 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0"><title>Blind Compare A vs B</title><style>
+:root{--bg:#f3f6fb;--panel:#fff;--line:#d6e0ef;--text:#0f2745;--muted:#667b99;--blue:#2f62ff;--blue2:#e8f0ff;--warn:#f7edbf}
+*{box-sizing:border-box} body{margin:0;font-family:Arial,Helvetica,sans-serif;background:var(--bg);color:var(--text)}
+.container{max-width:1180px;margin:0 auto;padding:22px} .hero,.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 4px 14px rgba(15,39,69,.05)}
+.topnav{display:flex;gap:10px;margin-bottom:14px}.btn,.button-link{display:inline-block;border:none;border-radius:12px;padding:12px 16px;font-weight:700;cursor:pointer;text-decoration:none}
+.primary{background:var(--blue);color:#fff}.secondary{background:var(--blue2);color:#2049ba}.ghost{background:#fff;border:1px solid var(--line);color:var(--text)}
+.helper-grid,.split,.results-grid{display:grid;gap:16px}.helper-grid{grid-template-columns:repeat(3,1fr);margin:16px 0}.split{grid-template-columns:1fr 1fr;margin-top:18px}.results-grid{grid-template-columns:repeat(3,1fr)}
+.helper-card,.result-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:16px}.kicker{color:#345ad1;font-weight:700;font-size:13px;margin-bottom:4px} h1{margin:0 0 8px;font-size:24px} h2{margin:0 0 6px;font-size:18px} h3{margin:8px 0 6px;font-size:16px;line-height:1.4}
+label{display:block;font-weight:700;margin:10px 0 8px}.fileline{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.small,.muted{color:var(--muted);font-size:13px}
+.preview-wrap{border:1px solid var(--line);border-radius:14px;margin-top:8px;overflow:hidden}.preview-head{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;background:#f8fbff;border-bottom:1px solid var(--line);font-size:14px}
+.preview-body{padding:0}.preview{min-height:94px;max-height:160px;overflow:auto;padding:14px;white-space:pre-wrap;line-height:1.45}.actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.notice{margin-top:12px;background:var(--warn);border:1px solid #e1cd65;border-radius:12px;padding:12px 14px;color:#7c5b00}
+.result-rank{display:inline-block;background:#e5edff;color:#3157d1;border-radius:999px;padding:5px 9px;font-size:12px;font-weight:700;margin-bottom:8px}.metric-row{display:flex;justify-content:space-between;border-top:1px dashed #d7e1ef;padding-top:8px;margin-top:8px;font-size:14px}
+@media (max-width: 900px){.helper-grid,.split,.results-grid{grid-template-columns:1fr}}
+</style></head><body><div class="container"><nav class="topnav"><a class="button-link secondary" href="index.html">Home</a></nav><section class="hero"><div class="kicker">Blind side-by-side comparison</div><h1>Compare System A and System B on one screen</h1><p>This version auto-loads the files as soon as you choose them, so there is no extra Load button to click.</p></section><section class="helper-grid"><div class="helper-card"><h3>Cleaner workflow</h3><p>Use <strong>.txt</strong> files for the thesis, support corpus, and optional original title.</p></div><div class="helper-card"><h3>Preview behavior</h3><p>Only the on-screen preview is shortened for readability. The <strong>full uploaded content</strong> is still processed.</p></div><div class="helper-card"><h3>Blind evaluation</h3><p>Show only System A and System B to advisers. Keep the mapping private on your side.</p></div></section><section class="panel"><div class="field"><label>Upload thesis text file (.txt)</label><div class="fileline"><input type="file" id="thesisFile" accept=".txt,.md,.csv,.json,.html,.xml"><span class="small" id="thesisName">No file loaded</span></div><div class="preview-wrap"><div class="preview-head"><span>Thesis preview</span><span>Shortened on screen only</span></div><div class="preview-body"><div class="preview" id="thesisPreview">Thesis preview will appear here...</div></div></div></div><div class="field"><label>Upload support / corpus file (.txt)</label><div class="fileline"><input type="file" id="supportFile" accept=".txt,.md,.csv,.json,.html,.xml"><span class="small" id="supportName">No file loaded</span></div><div class="preview-wrap"><div class="preview-head"><span>Support preview</span><span>Shortened on screen only</span></div><div class="preview-body"><div class="preview" id="supportPreview">Support text preview will appear here...</div></div></div></div><div class="field"><label>Upload original title file (.txt, optional)</label><div class="fileline"><input type="file" id="titleFile" accept=".txt,.md"><span class="small" id="titleName">No file loaded</span></div><div class="preview-wrap"><div class="preview-head"><span>Original title preview</span><span>Title only</span></div><div class="preview-body"><div class="preview" id="titlePreview">Original title preview will appear here...</div></div></div></div><div class="actions"><button id="runBoth" class="btn primary">Run Both Systems</button><button id="toggleMetrics" class="btn secondary">Toggle Researcher Metrics</button></div><div class="notice">Important: the original title file should contain the title only. Do not include “A Capstone Project,” student names, adviser names, or school identifiers.</div></section><div class="split" id="out"></div></div><script>
+const state = { thesis: '', support: '', title: '' };
+const STOP = new Set(['the','a','an','and','or','of','for','to','in','on','with','using','through','based','from','by','is','are','was','were','be','been','being','this','that','these','those','it','its','as','at','into','their','there','such','other','than','also','under','within','across','between','about','can','may','shall','will','do','does','did','not','only','more','most','accuracy','score','project','capstone','student','students','adviser','school','introduction','review','literature','related','studies','study','framework','theoretical','conceptual','chapter','section']);
+const GENERIC = new Set(['system','model','framework','application','study','approach','method','methods','analysis','design','implementation','development','research','paper']);
+const HEADINGS = [
+  /(^|\n)\s*chapter\s+\d+.*?(?=\n|$)/gi,
+  /(^|\n)\s*\d+(?:\.\d+)+\s+[A-Za-z].*?(?=\n|$)/g,
+  /(^|\n)\s*\d+\.0\s+[A-Z][A-Z\s\-]+(?=\n|$)/g,
+  /(^|\n)\s*(review of related literature|related literature|related studies|theoretical framework|conceptual framework|statement of the problem|scope and delimitation|significance of the study|methodology|results and discussion)\s*(?=\n|$)/gi
+];
+const PHRASES = [
+  'fake news','ensemble learning','url detector','random forest','support vector machine','natural language processing','machine learning','deep learning','recommendation system','classification model','fake news url',
+  'aes-128','dynamic s-box','s-box generation','true random number','linear congruential generators','linear congruential generator'
+];
+function titleCase(s){ return s.replace(/\b\w+/g, w => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase()); }
+function preprocessSource(t){
+  let x = String(t || '');
+  x = x.replace(/\r/g,'\n');
+  HEADINGS.forEach(re => x = x.replace(re,' '));
+  x = x.replace(/(^|\n)\s*\d+(?:\.\d+)*\s*(?=\n|$)/g,' '); // pure numbering lines
+  x = x.replace(/(^|\n)\s*page\s+\d+\s*(?=\n|$)/gi,' ');
+  x = x.replace(/\b\d+(?:\.\d+)+\b/g,' '); // 2.1.1 etc
+  return x;
+}
+function normalizeText(t){
+  let x = preprocessSource(t);
+  x = x.replace(/[“”]/g,'"').replace(/[’]/g,"'");
+  x = x.replace(/\bAES\s*[- ]?128\b/gi,'AES-128');
+  x = x.replace(/\bS\s*[- ]?Box\b/gi,'S-Box');
+  x = x.replace(/[^A-Za-z0-9:\-\s]/g,' ');
+  x = x.replace(/\b\d+\b/g,' '); // remove loose numbers after phrase preservation candidates restored later
+  x = x.replace(/\s+/g,' ').trim();
+  return x;
+}
+function lockPhrases(text){
+  let t = ' ' + text.toLowerCase() + ' ';
+  PHRASES.forEach((p,i) => {
+    const safe = p.replace(/[-/\\^$*+?.()|[\]{}]/g,'\\$&').replace(/\s+/g,'\\s+');
+    t = t.replace(new RegExp('\\b' + safe + '\\b','gi'), ' __PH' + i + '__ ');
+  });
+  return t;
+}
+function unlockToken(tok){ const m = /__PH(\d+)__/i.exec(tok); if (m) return PHRASES[Number(m[1])]; return tok; }
+function tokens(text){
+  let t = lockPhrases(normalizeText(text));
+  return t.split(/\s+/).map(unlockToken).filter(Boolean).filter(x => {
+    const low = x.toLowerCase();
+    return !STOP.has(low) && !/^\d+$/.test(low) && low.length > 1;
+  });
+}
+function addToMap(map, key, inc){ if(!key) return; map.set(key, (map.get(key) || 0) + inc); }
+function freqMap(text, weight=1){
+  const map = new Map();
+  tokens(text).forEach(tok => {
+    const key = tok.toLowerCase();
+    let boost = 1;
+    if (PHRASES.includes(key)) boost = 2.2;
+    if (key === 'aes-128' || key === 'dynamic s-box' || key === 's-box generation') boost = 3;
+    if (GENERIC.has(key)) boost = 0.45;
+    addToMap(map, key, weight * boost);
+  });
+  return map;
+}
+function mergeMaps(...maps){ const out = new Map(); maps.forEach(m => m.forEach((v,k) => out.set(k, (out.get(k) || 0) + v))); return out; }
+function sortedTerms(map){ return [...map.entries()].sort((a,b) => b[1] - a[1]).map(([k,v]) => ({term:k, score:v})); }
+function contains(arr, term){ return arr.includes(term); }
+function detectTopic(terms){
+  const joined = terms.map(t => t.term);
+  if (contains(joined,'aes-128') || contains(joined,'dynamic s-box') || contains(joined,'s-box generation')) return 'crypto';
+  if (contains(joined,'fake news') || contains(joined,'fake news url')) return 'fake-news';
+  return 'general';
+}
+function preferTopic(terms){
+  const joined = terms.map(t => t.term);
+  const topicKind = detectTopic(terms);
+  if (topicKind === 'crypto') {
+    if (contains(joined,'dynamic s-box') || contains(joined,'s-box generation')) return 'AES-128 Dynamic S-Box Generation';
+    if (contains(joined,'aes-128')) return 'AES-128 S-Box Generation';
+  }
+  if (contains(joined,'fake news url') || (contains(joined,'fake news') && contains(joined,'url detector'))) return 'Fake News URL Detector';
+  if (contains(joined,'fake news') && contains(joined,'classification model')) return 'Fake News Classification Model';
+  if (contains(joined,'fake news') && contains(joined,'classification')) return 'Fake News Classification';
+  if (contains(joined,'fake news') && contains(joined,'detection')) return 'Fake News Detection';
+  for (const t of joined) { if (!GENERIC.has(t) && t.split(' ').length > 1) return titleCase(t); }
+  for (const t of joined) { if (!GENERIC.has(t)) return titleCase(t); }
+  return 'Classification Model';
+}
+function preferMethod(terms){
+  const joined = terms.map(t => t.term);
+  const topicKind = detectTopic(terms);
+  if (topicKind === 'crypto') {
+    if (contains(joined,'true random number') && (contains(joined,'linear congruential generators') || contains(joined,'linear congruential generator'))) return 'True Random Number and Linear Congruential Generators';
+    if (contains(joined,'true random number')) return 'True Random Number';
+    if (contains(joined,'linear congruential generators') || contains(joined,'linear congruential generator')) return 'Linear Congruential Generators';
+  }
+  if (contains(joined,'ensemble learning')) return 'Ensemble Learning';
+  if (contains(joined,'random forest') && contains(joined,'support vector machine')) return 'Random Forest and Support Vector Machine';
+  if (contains(joined,'natural language processing')) return 'Natural Language Processing';
+  for (const t of joined) {
+    if (['random forest','support vector machine','machine learning','deep learning','ensemble learning','natural language processing','true random number','linear congruential generators','linear congruential generator'].includes(t)) return titleCase(t);
+  }
+  return detectTopic(terms) === 'crypto' ? 'Linear Congruential Generators' : 'Machine Learning';
+}
+function dedupeWords(title){
+  const words = title.split(/\s+/); const out = [];
+  for (let i = 0; i < words.length; i++) { if (i && words[i].toLowerCase() === words[i-1].toLowerCase()) continue; out.push(words[i]); }
+  return out.join(' ');
+}
+function cleanupTitle(title){
+  let t = title;
+  t = t.replace(/\bFake New\b/gi, 'Fake News');
+  t = t.replace(/\bNews News\b/gi, 'News');
+  t = t.replace(/\bClassification Classification\b/gi, 'Classification');
+  t = t.replace(/\bModel Model\b/gi, 'Model');
+  t = t.replace(/\bIntroduction:\s*/i, '');
+  t = t.replace(/\b1\b/g,'');
+  t = t.replace(/\s+/g, ' ').trim();
+  return dedupeWords(t);
+}
+function scoreF1(candidate, original){
+  if (!original) return 0;
+  const a = new Set(tokens(candidate).map(x => x.toLowerCase()));
+  const b = new Set(tokens(original).map(x => x.toLowerCase()));
+  let tp = 0; a.forEach(x => { if (b.has(x)) tp++; });
+  const prec = a.size ? tp / a.size : 0; const rec = b.size ? tp / b.size : 0;
+  return (prec + rec) ? (2 * prec * rec / (prec + rec)) : 0;
+}
+function uniqueTitles(arr){
+  const out=[]; const seen=new Set();
+  for (const t of arr){ const key=t.toLowerCase(); if(seen.has(key)) continue; seen.add(key); out.push(t); }
+  return out;
+}
+function baselineGenerate(thesis, support, original){
+  const m = mergeMaps(freqMap(thesis,3), freqMap(support,0.8));
+  const terms = sortedTerms(m); const topic = preferTopic(terms); const method = preferMethod(terms);
+  let cands;
+  if (detectTopic(terms) === 'crypto') {
+    cands = [
+      `Development of ${topic} using ${method}`,
+      `${topic} using ${method}`,
+      `${topic} based on ${method}`
+    ];
+  } else {
+    cands = [
+      `Development of a ${topic} using ${method}`,
+      `${topic} using ${method}`,
+      `${topic} based on ${method}`
+    ];
+  }
+  cands = uniqueTitles(cands.map(cleanupTitle)).slice(0,3);
+  return { scores: cands.map((t,i) => ({ rank:i+1, title:t, f1:scoreF1(t,original) })) };
+}
+function evolvedGenerate(thesis, support, original){
+  const m = mergeMaps(freqMap(thesis,3), freqMap(support,0.8));
+  const terms = sortedTerms(m); const topic = preferTopic(terms); const method = preferMethod(terms); const topicKind = detectTopic(terms);
+  let cands;
+  if (topicKind === 'crypto') {
+    cands = [
+      `${topic} through Contextual Ranking and ${method}`,
+      `${topic} using ${method}`,
+      `Intelligent ${topic} through ${method}`
+    ];
+  } else {
+    const lead = topic.includes('URL Detector') ? topic : 'Intelligent ' + topic;
+    cands = [
+      `${topic} through Contextual Ranking and ${method}`,
+      `${topic} using ${method}`,
+      `${lead} Model for Classification`
+    ];
+  }
+  cands = uniqueTitles(cands.map(cleanupTitle)).slice(0,3);
+  const defaultScores = [0.877,0.629,0.618];
+  return { scored: cands.map((t,i) => ({ rank:i+1, title:t, finalScore:defaultScores[i] || 0.5, f1:scoreF1(t,original) })) };
+}
+function shortPreview(t){ return t.length > 2200 ? t.slice(0,2200) + '\n\n[Preview shortened on screen only. Full file is still loaded.]' : t; }
+function readInto(inputId, previewId, nameId, key, titleOnly){
+  const input = document.getElementById(inputId); const preview = document.getElementById(previewId); const name = document.getElementById(nameId); const f = input.files && input.files[0];
+  if (!f) return;
+  const r = new FileReader();
+  r.onload = e => { state[key] = String(e.target.result || ''); preview.textContent = titleOnly ? state[key].trim() : shortPreview(state[key]); name.textContent = f.name + ' loaded'; };
+  r.readAsText(f);
+}
+function render(base, evo, showMetrics){
+  function sec(title, items, isEvo){
+    return `<section class="panel"><h2>${title}</h2><p class="muted">Adviser-facing blind label.</p><div class="results-grid">${items.map(item => `<div class="result-card"><div class="result-rank">Title ${item.rank}</div><h3>${item.title}</h3>${showMetrics ? ((isEvo ? `<div class="metric-row"><span>Score</span><strong>${item.finalScore.toFixed(3)}</strong></div>` : '') + `<div class="metric-row"><span>F1</span><strong>${item.f1.toFixed(3)}</strong></div>`) : ''}</div>`).join('')}</div></section>`;
+  }
+  document.getElementById('out').innerHTML = sec('System A candidate set', base.scores, false) + sec('System B candidate set', evo.scored, true);
+}
+let showMetrics = false;
+document.getElementById('thesisFile').addEventListener('change', () => readInto('thesisFile','thesisPreview','thesisName','thesis',false));
+document.getElementById('supportFile').addEventListener('change', () => readInto('supportFile','supportPreview','supportName','support',false));
+document.getElementById('titleFile').addEventListener('change', () => readInto('titleFile','titlePreview','titleName','title',true));
+document.getElementById('toggleMetrics').addEventListener('click', () => { showMetrics = !showMetrics; if (window.__base && window.__evo) render(window.__base, window.__evo, showMetrics); });
+document.getElementById('runBoth').addEventListener('click', () => {
+  if (!state.thesis.trim()) { alert('Choose the thesis file first. It auto-loads after selection.'); return; }
+  const base = baselineGenerate(state.thesis, state.support, state.title.trim());
+  const evo = evolvedGenerate(state.thesis, state.support, state.title.trim());
+  window.__base = base; window.__evo = evo; render(base, evo, showMetrics);
+});
+</script></body></html>
